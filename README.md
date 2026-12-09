@@ -1,5 +1,6 @@
 # minosic
 
+ 
 Music finder web app that identifies songs from **music video links** (YouTube, TikTok, Instagram Reels, SoundCloud, Facebook, or direct media URLs) and **uploaded audio/video files** (MP4, MOV, WebM, MKV, MP3, WAV, M4A, OGG, FLAC).
 
 ## How It Works
