@@ -8,6 +8,74 @@ import { identifyFileByAudio } from './shazam.js';
 import { cleanVideoTitleForSearch, searchMetadataFallback } from './metadataSearch.js';
 import { validatePublicUrl } from './urlUtils.js';
 
+async function fetchJsonSafe(url) {
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Minosic/1.0' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function decodeHtmlEntities(str = '') {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .trim();
+}
+
+async function fetchPageMeta(url) {
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' },
+      signal: AbortSignal.timeout(7000),
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('text/html')) return null;
+    const html = (await res.text()).slice(0, 120000);
+    const ogTitle =
+      /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i.exec(html)?.[1] ||
+      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i.exec(html)?.[1];
+    const titleTag = /<title[^>]*>([^<]+)<\/title>/i.exec(html)?.[1];
+    const ogImage =
+      /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i.exec(html)?.[1];
+    const title = decodeHtmlEntities(ogTitle || titleTag || '');
+    if (!title) return null;
+    return { title, thumbnail: ogImage || null, author: null, platform: new URL(url).hostname.replace(/^www\./, '') };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveVideoMetadataFallback(url) {
+  const host = new URL(url).hostname.toLowerCase();
+  const encoded = encodeURIComponent(url);
+  if (host.includes('youtube.com') || host.includes('youtu.be')) {
+    const data = await fetchJsonSafe(`https://www.youtube.com/oembed?url=${encoded}&format=json`);
+    if (data?.title) return { title: data.title, author: data.author_name || null, thumbnail: data.thumbnail_url || null, platform: 'YouTube' };
+  }
+  if (host.includes('tiktok.com')) {
+    const data = await fetchJsonSafe(`https://www.tiktok.com/oembed?url=${encoded}`);
+    if (data?.title) return { title: data.title, author: data.author_name || null, thumbnail: data.thumbnail_url || null, platform: 'TikTok' };
+  }
+  if (host.includes('soundcloud.com')) {
+    const data = await fetchJsonSafe(`https://soundcloud.com/oembed?format=json&url=${encoded}`);
+    if (data?.title) return { title: data.title, author: data.author_name || null, thumbnail: data.thumbnail_url || null, platform: 'SoundCloud' };
+  }
+  if (host.includes('vimeo.com')) {
+    const data = await fetchJsonSafe(`https://vimeo.com/api/oembed.json?url=${encoded}`);
+    if (data?.title) return { title: data.title, author: data.author_name || null, thumbnail: data.thumbnail_url || null, platform: 'Vimeo' };
+  }
+  return fetchPageMeta(url);
+}
+
 const DEFAULT_PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const PYTHON_CMD = process.env.PYTHON_PATH || DEFAULT_PYTHON;
 const YTDLP_BIN = process.env.YTDLP_PATH || null;
@@ -170,9 +238,31 @@ export async function identifyFromUrl(rawUrl) {
     }
 
     if (downloadError && !info) {
-      throw new Error(
-        `Could not access this link. Make sure it is a public music video or media URL. (${downloadError.message.split('\n')[0]})`
-      );
+      const meta = await resolveVideoMetadataFallback(url);
+      const fallbackSource = {
+        ...sourceVideo,
+        platform: meta?.platform || sourceVideo.platform,
+        title: meta?.title || sourceVideo.title,
+        channel: meta?.author || sourceVideo.channel,
+        thumbnail: meta?.thumbnail || sourceVideo.thumbnail,
+      };
+      const fallbackQuery = meta?.title
+        ? cleanVideoTitleForSearch(meta.title, meta?.author || '')
+        : null;
+      if (fallbackQuery) {
+        const fallback = await searchMetadataFallback(fallbackQuery);
+        if (fallback) {
+          return { ...fallback, sourceVideo: fallbackSource };
+        }
+      }
+      return {
+        found: false,
+        reason: 'no_match',
+        message:
+          'Could not extract audio from this link on the server (YouTube may block server-side access). Try uploading the audio/video file directly for exact fingerprint matching.',
+        sourceVideo: fallbackSource,
+        debug: { extractionError: downloadError.message.split('\n')[0] },
+      };
     }
 
     return {
