@@ -38,3 +38,10 @@ docker run -p 3000:3000 minosic
 ```
 
 Includes `render.yaml` for 1-click deployment on [Render](https://render.com) (`runtime: docker`).
+
+## Deploy on Vercel
+
+Includes `vercel.json` and serverless functions under `api/`:
+
+- **File uploads (`/api/identify/pcm`)**: The browser decodes audio/video files via Web Audio API into compact 16kHz mono PCM slices (~384 KB) and fingerprints them with Shazam on Vercel Serverless Functions (bypassing the 4.5 MB upload limit).
+- **Music video links (`/api/identify/url`)**: Resolves oEmbed/OpenGraph metadata and matches tracks via iTunes Search API (or uses full `yt-dlp` audio fingerprinting if `VITE_API_BASE_URL` points to a Docker/Render backend).

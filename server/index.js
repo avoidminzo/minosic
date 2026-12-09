@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FFMPEG_PATH } from './services/audio.js';
-import { identifyFileByAudio } from './services/shazam.js';
+import { identifyFileByAudio, identifyPcmBuffer } from './services/shazam.js';
 import { checkYtDlpAvailable, identifyFromUrl } from './services/urlExtractor.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -59,16 +59,40 @@ const upload = multer({
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 
 app.get('/api/health', async (_req, res) => {
   const ytdlp = await checkYtDlpAvailable();
   res.json({
     ok: true,
     app: 'minosic',
+    mode: 'full',
     ffmpegAvailable: fsSync.existsSync(FFMPEG_PATH),
+    fingerprintEngine: true,
     ytdlp,
   });
+});
+
+app.post('/api/identify/pcm', async (req, res) => {
+  const { pcmBase64, fileName, sampledAtSeconds, mediaDurationSeconds } = req.body || {};
+  if (!pcmBase64 || typeof pcmBase64 !== 'string') {
+    res.status(400).json({ error: 'Missing PCM audio data.' });
+    return;
+  }
+
+  try {
+    const pcmBuffer = Buffer.from(pcmBase64, 'base64');
+    const result = await identifyPcmBuffer(pcmBuffer, {
+      sampledAtSeconds,
+      mediaDurationSeconds,
+      sourceFile: fileName ? { name: fileName } : undefined,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(422).json({
+      error: err.message || 'Failed to fingerprint audio sample.',
+    });
+  }
 });
 
 app.post('/api/identify/file', upload.single('file'), async (req, res) => {

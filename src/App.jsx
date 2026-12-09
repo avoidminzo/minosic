@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { extractBrowserPcmSlices } from './utils/browserAudio.js';
 import {
   AlertCircle,
   AudioLines,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 
 const HISTORY_KEY = 'minosic_history_v1';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 const SCAN_STAGES_URL = [
   'Fetching music video stream...',
@@ -90,7 +92,7 @@ export default function App() {
   const [audioDuration, setAudioDuration] = useState(0);
 
   useEffect(() => {
-    fetch('/api/health')
+    fetch(`${API_BASE}/api/health`)
       .then((r) => r.json())
       .then((data) => setHealth(data))
       .catch(() => setHealth({ ok: false }));
@@ -168,7 +170,7 @@ export default function App() {
     setResult(null);
 
     try {
-      const res = await fetch('/api/identify/url', {
+      const res = await fetch(`${API_BASE}/api/identify/url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: trimmed }),
@@ -198,19 +200,53 @@ export default function App() {
     setResult(null);
 
     try {
-      const formData = new FormData();
-      formData.append('file', selectedFile);
+      if (health?.ffmpegAvailable) {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
 
-      const res = await fetch('/api/identify/file', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not analyze the uploaded file.');
+        const res = await fetch(`${API_BASE}/api/identify/file`, {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not analyze the uploaded file.');
+        }
+        setResult(data);
+        if (data.found) pushToHistory(data);
+      } else {
+        const { duration, slices } = await extractBrowserPcmSlices(selectedFile);
+        if (!slices.length) {
+          setResult({
+            found: false,
+            reason: 'no_audio',
+            message: 'No audible audio stream was detected in this file.',
+            mediaDurationSeconds: duration,
+          });
+          return;
+        }
+
+        let lastData = null;
+        for (const slice of slices) {
+          const res = await fetch(`${API_BASE}/api/identify/pcm`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...slice,
+              fileName: selectedFile.name,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || 'Could not analyze the uploaded file.');
+          }
+          lastData = data;
+          if (data.found) break;
+        }
+
+        setResult(lastData);
+        if (lastData?.found) pushToHistory(lastData);
       }
-      setResult(data);
-      if (data.found) pushToHistory(data);
     } catch (err) {
       setError(err.message || 'Something went wrong while analyzing the file.');
     } finally {
@@ -297,16 +333,20 @@ export default function App() {
             <span className="brand-name">minosic</span>
           </a>
 
-          <div className="status-pill" title="Backend Audio Recognition Engine Status">
+          <div className="status-pill" title="Audio Recognition Engine Status">
             <span
               className={`status-dot ${
-                health && (!health.ok || !health.ffmpegAvailable) ? 'warn' : ''
+                health && (!health.ok || (!health.ffmpegAvailable && !health.fingerprintEngine))
+                  ? 'warn'
+                  : ''
               }`}
             />
             {!health
               ? 'Connecting engine...'
               : health.ok && health.ffmpegAvailable
               ? 'Sonic Engine Ready'
+              : health.ok && health.fingerprintEngine
+              ? 'Cloud Engine Ready'
               : 'Limited Engine Mode'}
           </div>
         </header>
