@@ -7,7 +7,9 @@ import crypto from 'node:crypto';
 import { FFMPEG_PATH } from './audio.js';
 import { identifyFileByAudio, searchMetadataFallback } from './shazam.js';
 
-const PYTHON_CMD = process.env.PYTHON_PATH || 'python';
+const DEFAULT_PYTHON = process.platform === 'win32' ? 'python' : 'python3';
+const PYTHON_CMD = process.env.PYTHON_PATH || DEFAULT_PYTHON;
+const YTDLP_BIN = process.env.YTDLP_PATH || null;
 
 function isPrivateIp(host) {
   const cleaned = host.replace(/^\[|\]$/g, '').toLowerCase();
@@ -51,10 +53,13 @@ export function validatePublicUrl(rawUrl) {
 }
 
 function runYtDlp(args, timeoutMs = 45000) {
+  const cmd = YTDLP_BIN || PYTHON_CMD;
+  const cmdArgs = YTDLP_BIN ? args : ['-m', 'yt_dlp', ...args];
+
   return new Promise((resolve, reject) => {
     execFile(
-      PYTHON_CMD,
-      ['-m', 'yt_dlp', ...args],
+      cmd,
+      cmdArgs,
       {
         timeout: timeoutMs,
         maxBuffer: 15 * 1024 * 1024,

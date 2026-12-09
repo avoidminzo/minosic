@@ -27,3 +27,14 @@ npm run dev:server
 # Terminal 2
 npm run dev:client
 ```
+
+## Deploy with Docker (Render / Railway / Fly.io)
+
+Because `minosic` uses `ffmpeg` and `yt-dlp` on the backend to extract audio from music video links and uploaded files, deploy it as a Docker web service:
+
+```bash
+docker build -t minosic .
+docker run -p 3000:3000 minosic
+```
+
+Includes `render.yaml` for 1-click deployment on [Render](https://render.com) (`runtime: docker`).

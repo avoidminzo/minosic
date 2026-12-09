@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import { s16LEToSamplesArray } from 'node-shazam';
 
-export const FFMPEG_PATH = ffmpegInstaller.path;
+export const FFMPEG_PATH = process.env.FFMPEG_PATH || ffmpegInstaller.path;
 
 /**
  * Parse media duration in seconds by inspecting ffmpeg stderr output.
