@@ -24,7 +24,13 @@ import {
 } from 'lucide-react';
 
 const HISTORY_KEY = 'minosic_history_v1';
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const DEFAULT_API_BASE = 'https://minosic.vercel.app';
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')
+    ? DEFAULT_API_BASE
+    : '')
+).replace(/\/$/, '');
 
 const SCAN_STAGES_URL = [
   'Fetching music video stream...',
