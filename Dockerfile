@@ -11,18 +11,18 @@ RUN apt-get update \
   && /opt/venv/bin/pip install --no-cache-dir --upgrade pip yt-dlp \
   && rm -rf /var/lib/apt/lists/*
 
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci --include=dev
+
+COPY . .
+RUN npm run build && npm prune --omit=dev
+
 ENV PYTHON_PATH=/opt/venv/bin/python \
     FFMPEG_PATH=/usr/bin/ffmpeg \
     NODE_ENV=production \
     PORT=3000
-
-WORKDIR /app
-
-COPY package*.json ./
-RUN npm ci
-
-COPY . .
-RUN npm run build
 
 EXPOSE 3000
 
