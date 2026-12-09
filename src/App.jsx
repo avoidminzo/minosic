@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 
 const HISTORY_KEY = 'minosic_history_v1';
-const DEFAULT_API_BASE = 'https://minosic.vercel.app';
+const DEFAULT_API_BASE = 'https://minosic.onrender.com';
 const API_BASE = (
   import.meta.env.VITE_API_BASE_URL ||
   (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')
